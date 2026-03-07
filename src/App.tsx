@@ -41,11 +41,19 @@ const AuthRoute = () => {
 // Global Layout with Bottom Nav for Mobile and Side Nav for Desktop
 const Layout = () => {
   const location = useLocation();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-  const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to log out?")) {
-      await supabase.auth.signOut();
-    }
+  const handleLogoutClick = () => {
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    await supabase.auth.signOut();
+    setShowLogoutModal(false);
+  };
+
+  const cancelLogout = () => {
+    setShowLogoutModal(false);
   };
 
   const navItems = [
@@ -80,7 +88,7 @@ const Layout = () => {
         </div>
         <div className="p-4">
           <button
-            onClick={handleLogout}
+            onClick={handleLogoutClick}
             className="w-full flex items-center justify-center lg:justify-start p-3 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors"
           >
             <LogOut className="w-6 h-6" />
@@ -111,13 +119,39 @@ const Layout = () => {
             </Link>
           ))}
           <button
-            onClick={handleLogout}
+            onClick={handleLogoutClick}
             className="flex flex-col items-center justify-center p-3 rounded-xl w-[4.5rem] text-red-500 hover:bg-red-500/10 transition-colors"
           >
             <LogOut className="w-6 h-6" />
           </button>
         </div>
       </nav>
+
+      {/* Custom Logout Modal */}
+      {showLogoutModal && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-[#0f1115]/95 max-w-sm w-full rounded-3xl p-6 shadow-2xl border border-white/20 shadow-indigo-500/10 transform animate-in zoom-in-95 duration-200 backdrop-blur-xl">
+            <h3 className="text-xl font-bold text-white mb-2 text-center">Ready to leave?</h3>
+            <p className="text-gray-400 text-center mb-8">
+              Are you sure you want to log out of your Wardrobe?
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={cancelLogout}
+                className="flex-1 py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-white font-medium transition-colors border border-white/10"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmLogout}
+                className="flex-1 py-3 px-4 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 font-medium transition-colors border border-red-500/20"
+              >
+                Log Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
