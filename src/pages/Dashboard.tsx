@@ -27,17 +27,43 @@ export default function Dashboard() {
 
             if (error) throw error;
 
-            setItems(data || []);
+            if (data && data.length > 0) {
+                // Batch request all signed URLs at once
+                const imagePaths = data.map(item => item.image_path);
+                const { data: signedUrlsData, error: signedUrlsError } = await supabase.storage
+                    .from('clothes-images')
+                    .createSignedUrls(imagePaths, 3600); // 1 hour expiry
 
-            // Extract unique categories for the filter
-            if (data) {
-                const uniqueCategories = Array.from(new Set(data.map(item => item.category)));
+                if (signedUrlsError) {
+                    console.error('Error fetching signed URLs batch:', signedUrlsError);
+                }
+
+                // Create a map for O(1) lookups
+                const urlMap = new Map();
+                if (signedUrlsData) {
+                    signedUrlsData.forEach(file => {
+                        urlMap.set(file.path, file.signedUrl);
+                    });
+                }
+
+                // Attach the signed URLs directly to the items
+                const itemsWithUrls = data.map(item => ({
+                    ...item,
+                    signed_url: urlMap.get(item.image_path) || null
+                }));
+
+                setItems(itemsWithUrls);
+
+                // Extract unique categories for the filter
+                const uniqueCategories = Array.from(new Set(itemsWithUrls.map(item => item.category)));
                 setCategories(uniqueCategories);
 
                 // Extract unique colors for the filter
-                const allColors = data.flatMap(item => item.primary_colors || []);
+                const allColors = itemsWithUrls.flatMap(item => item.primary_colors || []);
                 const uniqueColors = Array.from(new Set(allColors));
                 setColors(uniqueColors);
+            } else {
+                setItems([]);
             }
 
         } catch (error) {
@@ -102,7 +128,7 @@ export default function Dashboard() {
     });
 
     return (
-        <div className="p-6 md:p-10 max-w-7xl mx-auto min-h-screen">
+        <div className="p-4 md:p-10 w-full max-w-7xl mx-auto min-h-screen overflow-x-hidden flex flex-col">
             <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 pb-4 border-b border-white/10 gap-4">
                 <div>
                     <h1 className="text-4xl font-bold text-white tracking-tight flex items-center gap-3">
@@ -145,10 +171,10 @@ export default function Dashboard() {
             ) : (
                 <>
                     {/* Filters */}
-                    <div className="space-y-4 mb-8">
+                    <div className="space-y-4 mb-6 md:mb-8 w-full max-w-[calc(100vw-2rem)] md:max-w-full">
                         {categories.length > 1 && (
-                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide shrink-0 items-center">
-                                <span className="text-sm text-gray-400 font-medium mr-2">Category:</span>
+                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide items-center w-full">
+                                <span className="text-sm text-gray-400 font-medium mr-2 shrink-0">Category:</span>
                                 <button
                                     onClick={() => setActiveCategory(null)}
                                     className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-all font-medium ${activeCategory === null
@@ -174,8 +200,8 @@ export default function Dashboard() {
                         )}
 
                         {colors.length > 0 && (
-                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide shrink-0 items-center">
-                                <span className="text-sm text-gray-400 font-medium mr-2">Color:</span>
+                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide items-center w-full">
+                                <span className="text-sm text-gray-400 font-medium mr-2 shrink-0">Color:</span>
                                 <button
                                     onClick={() => setActiveColor(null)}
                                     className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-all font-medium ${activeColor === null
@@ -220,7 +246,7 @@ export default function Dashboard() {
                             </button>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20 md:pb-0">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-6 pb-24 md:pb-0 w-full">
                             {filteredItems.map(item => (
                                 <ClothingCard
                                     key={item.id}

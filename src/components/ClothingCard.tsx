@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { useState } from 'react';
 import { Trash2, Loader2, Tag } from 'lucide-react';
 
 export interface ClothingItem {
@@ -8,6 +7,7 @@ export interface ClothingItem {
     category: string;
     primary_colors: string[];
     style_tags: string[];
+    signed_url?: string;
 }
 
 interface ClothingCardProps {
@@ -16,37 +16,7 @@ interface ClothingCardProps {
 }
 
 export default function ClothingCard({ item, onDelete }: ClothingCardProps) {
-    const [imageUrl, setImageUrl] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
     const [isDeleting, setIsDeleting] = useState(false);
-
-    useEffect(() => {
-        let isMounted = true;
-
-        // Fetch a signed URL that expires in 1 hour (3600 seconds)
-        const loadSecureImage = async () => {
-            try {
-                const { data, error } = await supabase.storage
-                    .from('clothes-images')
-                    .createSignedUrl(item.image_path, 3600);
-
-                if (error) throw error;
-                if (isMounted && data?.signedUrl) {
-                    setImageUrl(data.signedUrl);
-                }
-            } catch (error) {
-                console.error('Error loading image:', error);
-            } finally {
-                if (isMounted) setLoading(false);
-            }
-        };
-
-        loadSecureImage();
-
-        return () => {
-            isMounted = false;
-        };
-    }, [item.image_path]);
 
     const handleDelete = async () => {
         if (window.confirm('Are you sure you want to delete this item?')) {
@@ -57,13 +27,10 @@ export default function ClothingCard({ item, onDelete }: ClothingCardProps) {
 
     return (
         <div className="glass-panel group relative rounded-3xl overflow-hidden hover:shadow-indigo-500/20 transition-all duration-300 transform hover:-translate-y-1">
-            {/* Image Container */}
             <div className="aspect-[4/5] bg-black/40 relative flex items-center justify-center overflow-hidden">
-                {loading ? (
-                    <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
-                ) : imageUrl ? (
+                {item.signed_url ? (
                     <img
-                        src={imageUrl}
+                        src={item.signed_url}
                         alt={item.category}
                         className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity duration-300 group-hover:scale-105"
                         loading="lazy"
@@ -84,15 +51,15 @@ export default function ClothingCard({ item, onDelete }: ClothingCardProps) {
             </div>
 
             {/* Content Container */}
-            <div className="p-5">
-                <h3 className="text-xl font-bold text-white capitalize mb-1 flex items-center justify-between">
-                    {item.category}
+            <div className="p-3 md:p-5">
+                <h3 className="text-sm md:text-xl font-bold text-white capitalize mb-1 flex items-center justify-between">
+                    <span className="truncate pr-2">{item.category}</span>
                     {item.primary_colors && item.primary_colors.length > 0 && (
-                        <div className="flex gap-1">
-                            {item.primary_colors.map((color, idx) => (
+                        <div className="flex gap-1 shrink-0">
+                            {item.primary_colors.slice(0, 2).map((color, idx) => (
                                 <span
                                     key={idx}
-                                    className="w-3 h-3 rounded-full border border-white/20 shadow-sm"
+                                    className="w-2.5 md:w-3 h-2.5 md:h-3 rounded-full border border-white/20 shadow-sm"
                                     style={{ backgroundColor: color.toLowerCase() }}
                                     title={color}
                                 />
@@ -101,13 +68,13 @@ export default function ClothingCard({ item, onDelete }: ClothingCardProps) {
                     )}
                 </h3>
 
-                <div className="flex flex-wrap gap-2 mt-3">
-                    {item.style_tags?.map((tag, idx) => (
+                <div className="flex flex-wrap gap-1 md:gap-2 mt-2 md:mt-3">
+                    {item.style_tags?.slice(0, 2).map((tag, idx) => (
                         <span
                             key={idx}
-                            className="px-2.5 py-1 text-xs font-medium bg-white/10 text-gray-300 rounded-lg flex items-center"
+                            className="px-1.5 md:px-2.5 py-0.5 md:py-1 text-[10px] md:text-xs font-medium bg-white/10 text-gray-300 rounded-lg flex items-center"
                         >
-                            <Tag className="w-3 h-3 mr-1 opacity-50" />
+                            <Tag className="w-2.5 md:w-3 h-2.5 md:h-3 mr-1 opacity-50 hidden md:block" />
                             {tag}
                         </span>
                     ))}

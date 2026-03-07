@@ -1,31 +1,73 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { Mail, ArrowRight, Sparkles, Loader2, CheckCircle2 } from 'lucide-react';
+import { Mail, ArrowRight, Sparkles, Loader2, KeyRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export default function Login() {
     const [email, setEmail] = useState('');
+    const [otp, setOtp] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [success, setSuccess] = useState(false);
+    const [step, setStep] = useState<'email' | 'otp'>('email');
+    const [resendCooldown, setResendCooldown] = useState(0);
+    const navigate = useNavigate();
 
-    const handleLogin = async (e: React.FormEvent) => {
-        e.preventDefault();
+    // Just in case user is already logged in, redirect them
+    useEffect(() => {
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            if (session) {
+                navigate('/');
+            }
+        });
+    }, [navigate]);
+
+    // Cooldown timer effect
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>;
+        if (resendCooldown > 0) {
+            timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+        }
+        return () => clearTimeout(timer);
+    }, [resendCooldown]);
+
+    const handleSendOtp = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
         setLoading(true);
         setError(null);
-        setSuccess(false);
 
         try {
             const { error } = await supabase.auth.signInWithOtp({
                 email,
-                options: {
-                    emailRedirectTo: window.location.origin,
-                },
             });
 
             if (error) throw error;
-            setSuccess(true);
+            setStep('otp');
+            setResendCooldown(60); // Initialize a 60 second timeout for UX
         } catch (err: any) {
-            setError(err.message || 'An error occurred during login');
+            setError(err.message || 'An error occurred while sending the code');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerifyOtp = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        setError(null);
+
+        try {
+            const { error } = await supabase.auth.verifyOtp({
+                email,
+                token: otp,
+                type: 'email'
+            });
+
+            if (error) throw error;
+
+            // Navigate to dashboard immediately in the same tab
+            navigate('/');
+        } catch (err: any) {
+            setError(err.message || 'Invalid or expired passcode');
         } finally {
             setLoading(false);
         }
@@ -54,17 +96,70 @@ export default function Login() {
 
                     <h2 className="text-2xl font-semibold text-white mb-6">Welcome back</h2>
 
-                    {success ? (
-                        <div className="text-center p-6 space-y-4">
-                            <CheckCircle2 className="w-16 h-16 text-green-400 mx-auto" />
-                            <h3 className="text-xl font-medium text-white">Check your email</h3>
-                            <p className="text-gray-400">
-                                We've sent a magic link to <span className="text-white font-medium">{email}</span>.
-                                Click the link to sign in instantly.
-                            </p>
-                        </div>
+                    {step === 'otp' ? (
+                        <form onSubmit={handleVerifyOtp} className="space-y-6 flex flex-col">
+                            <div className="text-center mb-6">
+                                <h3 className="text-xl font-medium text-white mb-2">Check your email</h3>
+                                <p className="text-gray-400 text-sm">
+                                    We've sent a 6-digit code to <span className="text-white font-medium">{email}</span>.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2 relative">
+                                <label htmlFor="otp" className="text-sm font-medium text-gray-400 ml-1">Secure Code</label>
+                                <div className="relative">
+                                    <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                                    <input
+                                        id="otp"
+                                        type="text"
+                                        required
+                                        value={otp}
+                                        onChange={(e) => setOtp(e.target.value)}
+                                        placeholder="123456"
+                                        className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-transparent transition-all tracking-widest text-center"
+                                        maxLength={6}
+                                    />
+                                </div>
+                            </div>
+
+                            {error && (
+                                <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm text-center">
+                                    {error}
+                                </div>
+                            )}
+
+                            <button
+                                type="submit"
+                                disabled={loading || otp.length < 6}
+                                className="w-full bg-indigo-600 text-white font-semibold rounded-2xl py-4 px-6 flex justify-center items-center hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:active:scale-100 shadow-[0_0_20px_rgba(99,102,241,0.2)]"
+                            >
+                                {loading ? (
+                                    <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Verifying...</>
+                                ) : (
+                                    'Verify and Sign In'
+                                )}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleSendOtp()}
+                                disabled={resendCooldown > 0 || loading}
+                                className={`text-sm transition-colors text-center w-full mt-4 bg-white/5 border border-white/10 rounded-xl py-3 font-medium active:scale-[0.98]
+                                    ${resendCooldown > 0 ? 'text-gray-500 cursor-not-allowed opacity-70' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+                            >
+                                {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend Code'}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => { setStep('email'); setOtp(''); setError(null); }}
+                                className="text-sm text-gray-500 hover:text-white transition-colors text-center w-full mt-2"
+                            >
+                                Use a different email
+                            </button>
+                        </form>
                     ) : (
-                        <form onSubmit={handleLogin} className="space-y-6 flex flex-col">
+                        <form onSubmit={handleSendOtp} className="space-y-6 flex flex-col">
                             <div className="space-y-2 relative">
                                 <label htmlFor="email" className="text-sm font-medium text-gray-400 ml-1">Email address</label>
                                 <div className="relative">
@@ -92,7 +187,7 @@ export default function Login() {
                                 disabled={loading}
                                 className="w-full bg-white text-black font-semibold rounded-2xl py-4 px-6 flex justify-between items-center hover:bg-gray-100 active:scale-[0.98] transition-all disabled:opacity-70 disabled:active:scale-100 shadow-[0_0_20px_rgba(255,255,255,0.1)] group"
                             >
-                                <span>{loading ? 'Sending magic link...' : 'Continue with Email'}</span>
+                                <span>{loading ? 'Sending code...' : 'Continue with Email'}</span>
                                 {loading ? (
                                     <Loader2 className="w-5 h-5 animate-spin" />
                                 ) : (

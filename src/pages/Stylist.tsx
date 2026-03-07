@@ -13,13 +13,19 @@ export default function Stylist() {
     } | null>(null);
     const [errorText, setErrorText] = useState('');
 
-    const handleStyleMe = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleStyleMe = async (e?: React.FormEvent, isRetry: boolean = false) => {
+        if (e) e.preventDefault();
         if (!event.trim()) return;
 
         setLoading(true);
         setErrorText('');
-        setSuggestion(null);
+
+        // Save current suggestion IDs if we are retrying so we can exclude them
+        const excludedIds = isRetry && suggestion ? suggestion.items.map(i => i.id) : [];
+
+        if (!isRetry) {
+            setSuggestion(null);
+        }
 
         try {
             const { data: { user } } = await supabase.auth.getUser();
@@ -44,14 +50,18 @@ export default function Stylist() {
                 tags: item.style_tags
             }));
 
-            const prompt = `You are an elite personal AI stylist.
+            let prompt = `You are an elite personal AI stylist.
       The user is going to: "${event}".
       Here is their available wardrobe (in JSON): ${JSON.stringify(wardrobeContext)}
       
       Pick exactly 1 top, 1 bottom, and 1 pair of shoes (and optionally 1 jacket/layer if appropriate) that perfectly matches the event's vibe.
-      Ensure you ONLY select items from the provided wardrobe array by matching their exact \`id\`s.
-      
-      Return a STRICT JSON response (NO markdown formatting, NO backticks, just the raw JSON object) with these fields:
+      Ensure you ONLY select items from the provided wardrobe array by matching their exact \`id\`s.`;
+
+            if (excludedIds.length > 0) {
+                prompt += `\n\nIMPORTANT: The user explicitly requested a DIFFERENT outfit combination than last time. You MUST NOT select any of the following item IDs unless absolutely forced to: ${JSON.stringify(excludedIds)}. Find alternative items in the wardrobe!`;
+            }
+
+            prompt += `\n\nReturn a STRICT JSON response (NO markdown formatting, NO backticks, just the raw JSON object) with these fields:
       - explanation: A short, stylish paragraph explaining why this outfit is perfect for the event.
       - selected_item_ids: Array of string IDs corresponding to the items you chose.`;
 
@@ -77,13 +87,31 @@ export default function Stylist() {
             // 4. Map returned IDs to actual objects
             const selectedItems = wardrobe.filter(w => parsed.selected_item_ids.includes(w.id));
 
-            if (selectedItems.length === 0) {
-                throw new Error("The AI couldn't find a suitable match with your current items.");
+            // 5. Fetch signed URLs for these specific items so they render natively
+            const imagePaths = selectedItems.map(item => item.image_path);
+            const { data: signedUrlsData, error: signedUrlsError } = await supabase.storage
+                .from('clothes-images')
+                .createSignedUrls(imagePaths, 3600); // 1 hour expiry
+
+            if (signedUrlsError) {
+                console.error('Error fetching signed URLs for outfit:', signedUrlsError);
             }
+
+            const urlMap = new Map();
+            if (signedUrlsData) {
+                signedUrlsData.forEach(file => {
+                    urlMap.set(file.path, file.signedUrl);
+                });
+            }
+
+            const itemsWithUrls = selectedItems.map(item => ({
+                ...item,
+                signed_url: urlMap.get(item.image_path) || null
+            }));
 
             setSuggestion({
                 explanation: parsed.explanation || "Thoughtfully curated just for you.",
-                items: selectedItems as ClothingItem[]
+                items: itemsWithUrls as ClothingItem[]
             });
 
         } catch (err: any) {
@@ -154,7 +182,7 @@ export default function Stylist() {
                     </div>
 
                     <h3 className="text-2xl font-bold text-white mb-6">Your Outfit</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
                         {suggestion.items.map((item) => (
                             <ClothingCard
                                 key={item.id}
@@ -166,8 +194,9 @@ export default function Stylist() {
 
                     <div className="mt-12 text-center">
                         <button
-                            onClick={() => handleStyleMe({ preventDefault: () => { } } as React.FormEvent)}
-                            className="inline-flex items-center text-gray-400 hover:text-white transition-colors"
+                            onClick={() => handleStyleMe(undefined, true)}
+                            disabled={loading}
+                            className="inline-flex items-center text-gray-400 hover:text-white transition-colors disabled:opacity-50"
                         >
                             <RefreshCw className="w-5 h-5 mr-2" />
                             Not feeling this? Try another combination

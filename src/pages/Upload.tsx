@@ -256,23 +256,28 @@ export default function Upload() {
                             <div className="flex-grow border-t border-white/10"></div>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => cameraInputRef.current?.click()}
-                            disabled={isCompressing}
-                            className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white font-medium rounded-2xl py-4 flex justify-center items-center transition-all disabled:opacity-50"
-                        >
-                            <Camera className="w-5 h-5 mr-3" />
-                            Take Photo
-                        </button>
-                        <input
-                            type="file"
-                            ref={cameraInputRef}
-                            onChange={handleFileChange}
-                            accept="image/*"
-                            capture="environment"
-                            className="hidden"
-                        />
+                        <div className="relative overflow-hidden w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-2xl transition-all">
+                            <button
+                                type="button"
+                                disabled={isCompressing}
+                                className="w-full text-white font-medium py-4 flex justify-center items-center disabled:opacity-50"
+                            >
+                                {isCompressing ? (
+                                    <><Loader2 className="w-5 h-5 mr-3 animate-spin" /> Processing...</>
+                                ) : (
+                                    <><Camera className="w-5 h-5 mr-3" /> Take Photo</>
+                                )}
+                            </button>
+                            <input
+                                type="file"
+                                ref={cameraInputRef}
+                                onChange={handleFileChange}
+                                accept="image/*"
+                                capture="environment"
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                disabled={isCompressing}
+                            />
+                        </div>
                     </div>
                 ) : (
                     <div className="space-y-6">

@@ -43,7 +43,9 @@ const Layout = () => {
   const location = useLocation();
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    if (window.confirm("Are you sure you want to log out?")) {
+      await supabase.auth.signOut();
+    }
   };
 
   const navItems = [
@@ -67,8 +69,8 @@ const Layout = () => {
               key={item.path}
               to={item.path}
               className={`flex items-center justify-center lg:justify-start p-3 rounded-xl transition-all group ${location.pathname === item.path
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                ? 'bg-indigo-500/20 text-indigo-400'
+                : 'text-gray-400 hover:text-white hover:bg-white/5'
                 }`}
             >
               <item.icon className="w-6 h-6" />
@@ -93,13 +95,13 @@ const Layout = () => {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-6 left-6 right-6 z-50">
-        <div className="glass-panel rounded-2xl p-2 flex justify-around items-center">
+      <nav className="md:hidden fixed bottom-4 left-4 right-4 z-[100]">
+        <div className="bg-[#0f1115] shadow-2xl rounded-2xl p-2 flex justify-around items-center border border-white/20 backdrop-blur-3xl">
           {navItems.map((item) => (
             <Link
               key={item.path}
               to={item.path}
-              className={`relative flex flex-col items-center justify-center p-3 rounded-xl w-16 transition-all ${location.pathname === item.path ? 'text-indigo-400' : 'text-gray-400'
+              className={`relative flex flex-col items-center justify-center p-3 rounded-xl w-[4.5rem] transition-all ${location.pathname === item.path ? 'text-indigo-400' : 'text-gray-400 hover:text-white'
                 }`}
             >
               {location.pathname === item.path && (
@@ -108,6 +110,12 @@ const Layout = () => {
               <item.icon className="w-6 h-6 relative z-10" />
             </Link>
           ))}
+          <button
+            onClick={handleLogout}
+            className="flex flex-col items-center justify-center p-3 rounded-xl w-[4.5rem] text-red-500 hover:bg-red-500/10 transition-colors"
+          >
+            <LogOut className="w-6 h-6" />
+          </button>
         </div>
       </nav>
     </div>
